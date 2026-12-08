@@ -117,7 +117,8 @@ export const PlanModel = {
   async getActiveByUserId(userId) {
     const res = await pool.query(
       `SELECT * FROM plans
-       WHERE user_id = $1 AND status IN ('active', 'draft') AND end_date >= CURRENT_DATE
+       WHERE user_id = $1 AND status IN ('active', 'draft')
+         AND (end_date >= CURRENT_DATE OR start_date <= CURRENT_DATE)
        ORDER BY start_date DESC LIMIT 1`,
       [userId]
     );

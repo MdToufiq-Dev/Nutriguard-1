@@ -6,7 +6,7 @@ beforeAll(async () => {
   console.log('Running migrations for test database...');
   try {
     // Assuming we are in server/ directory or running from it
-    execSync('npm run migrate:up', { stdio: 'inherit' });
+    execSync('npm run migrate:up', { cwd: 'server', stdio: 'inherit' });
   } catch (error) {
     console.error('Migration failed:', error);
     process.exit(1);

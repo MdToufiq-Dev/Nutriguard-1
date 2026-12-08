@@ -5,6 +5,10 @@ import { ToastProvider } from './contexts/ToastContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Loader from './components/Loader';
 import Auth from './components/Auth';
+import AdminLogin from './components/AdminLogin';
+import AdminPage from './components/AdminPage';
+import ProfilePage from './components/ProfilePage';
+import PlannerWizard from './components/PlannerWizard';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import Sidebar from './components/Sidebar';
@@ -37,7 +41,7 @@ function App() {
 }
 
 function AppContent() {
-    const { isAuthenticated, loading } = useAuth();
+    const { isAuthenticated, loading, user } = useAuth();
     const [heroVisible, setHeroVisible] = useState(true);
 
     if (loading) {
@@ -58,7 +62,7 @@ function AppContent() {
                 <Routes>
                     {/* Landing page with hero */}
                     <Route path="/" element={
-                        isAuthenticated ? <Navigate to="/dashboard" replace /> : (
+                        isAuthenticated ? <Navigate to={user?.role === 'admin' ? '/admin' : '/dashboard'} replace /> : (
                             heroVisible ? (
                                 <Hero onFormSubmit={() => setHeroVisible(false)} />
                             ) : (
@@ -68,8 +72,12 @@ function AppContent() {
                     } />
 
                     {/* Authentication */}
-                    <Route path="/login" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Auth />} />
-                    <Route path="/signup" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Auth initialView="signup" />} />
+                    <Route path="/login" element={isAuthenticated ? <Navigate to={user?.role === 'admin' ? '/admin' : '/dashboard'} replace /> : <Auth />} />
+                    <Route path="/signup" element={isAuthenticated ? <Navigate to={user?.role === 'admin' ? '/admin' : '/dashboard'} replace /> : <Auth initialView="signup" />} />
+                    <Route path="/admin-login" element={isAuthenticated ? <Navigate to={user?.role === 'admin' ? '/admin' : '/dashboard'} replace /> : <AdminLogin />} />
+                    <Route path="/admin" element={isAuthenticated && user?.role === 'admin' ? <AdminPage /> : <Navigate to="/admin-login" replace />} />
+                    <Route path="/profile" element={isAuthenticated ? <AppLayout><ProfilePage /></AppLayout> : <Navigate to="/login" replace />} />
+                    <Route path="/planner-wizard" element={isAuthenticated ? <AppLayout><PlannerWizard /></AppLayout> : <Navigate to="/login" replace />} />
 
                     {/* Protected app routes */}
                     <Route path="/dashboard" element={isAuthenticated ? <AppLayout><Dashboard /></AppLayout> : <Navigate to="/login" replace />} />

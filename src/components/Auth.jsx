@@ -137,6 +137,40 @@ export default function Auth({ initialView = 'login' }) {
         }
     };
 
+    const handleForgotPassword = async (event) => {
+        event.preventDefault();
+        setSubmitting(true);
+        try {
+            const response = await post('/auth/forgot-password', { email: form.email });
+            setPendingEmail(form.email.trim().toLowerCase());
+            setDevOtp(response.otp || '');
+            setView('reset');
+            showToast(response.otp ? `Development OTP: ${response.otp}` : 'Reset code sent to your email.', 'success');
+        } catch (error) {
+            showError(error);
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleResetPassword = async (event) => {
+        event.preventDefault();
+        setSubmitting(true);
+        try {
+            await post('/auth/reset-password', {
+                email: pendingEmail,
+                otp: form.otp,
+                newPassword: form.password,
+            });
+            showToast('Password reset successfully. Please sign in.', 'success');
+            setView('login');
+        } catch (error) {
+            showError(error);
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
     const handleMedicalProfile = async (event) => {
         event.preventDefault();
         setSubmitting(true);
@@ -177,12 +211,40 @@ export default function Auth({ initialView = 'login' }) {
                         <form onSubmit={handleLogin}>
                             <Field id="login-email" name="email" label="Email" type="email" value={form.email} onChange={update} required autoComplete="email" />
                             <Field id="login-password" name="password" label="Password" type="password" value={form.password} onChange={update} required autoComplete="current-password" />
+                            <div style={{ textAlign: 'right', marginBottom: '10px' }}>
+                                <button type="button" className="btn btn-outline" style={{ fontSize: '0.85em', padding: '0' }} onClick={() => switchView('forgot')}>Forgot password?</button>
+                            </div>
                             <button className="btn-generate" type="submit" disabled={submitting}>{submitting ? 'Signing in...' : 'Sign In'}</button>
                         </form>
                         <p style={{ textAlign: 'center', color: 'var(--text-secondary)', marginTop: '20px' }}>
                             New to NutriGuard?{' '}
                             <button type="button" className="btn btn-outline" onClick={() => switchView('signup')}>Create an account</button>
                         </p>
+                    </>
+                )}
+
+                {view === 'forgot' && (
+                    <>
+                        <h2>Reset Password</h2>
+                        <p className="sandbox-subtitle">Enter your email to receive a password reset code.</p>
+                        <form onSubmit={handleForgotPassword}>
+                            <Field id="forgot-email" name="email" label="Email" type="email" value={form.email} onChange={update} required autoComplete="email" />
+                            <button className="btn-generate" type="submit" disabled={submitting}>{submitting ? 'Sending...' : 'Send Reset Code'}</button>
+                        </form>
+                        <button type="button" className="btn btn-outline" style={{ width: '100%', marginTop: '12px' }} onClick={() => switchView('login')}>Back to login</button>
+                    </>
+                )}
+
+                {view === 'reset' && (
+                    <>
+                        <h2>Enter New Password</h2>
+                        <p className="sandbox-subtitle">Enter the code sent to {pendingEmail} and your new password.</p>
+                        {devOtp && <p style={{ color: 'var(--warning)', textAlign: 'center', marginBottom: '16px' }}>Development mode code: <strong>{devOtp}</strong></p>}
+                        <form onSubmit={handleResetPassword}>
+                            <Field id="reset-otp" name="otp" label="Verification code" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength="6" value={form.otp} onChange={update} required />
+                            <Field id="reset-password" name="password" label="New Password" type="password" minLength="6" value={form.password} onChange={update} required />
+                            <button className="btn-generate" type="submit" disabled={submitting}>{submitting ? 'Resetting...' : 'Reset Password'}</button>
+                        </form>
                     </>
                 )}
 

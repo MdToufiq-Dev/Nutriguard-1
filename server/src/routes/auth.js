@@ -1,36 +1,19 @@
 import express from 'express';
 import crypto from 'crypto';
-import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import config from '../config/env.js';
 import pool from '../db/pool.js';
 import { auth } from '../middleware/auth.js';
 import logger from '../utils/logger.js';
 import { hashPassword, comparePassword } from '../services/passwordService.js';
+import { getToken, publicUser } from '../services/authToken.js';
 
 const router = express.Router();
 const OTP_EXPIRY_MINUTES = 10;
-const BCRYPT_ROUNDS = 12;
 
 const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 
 const getOtp = () => crypto.randomInt(100000, 1000000).toString();
-
-const getToken = (user) => jwt.sign(
-  { userId: user.id, email: user.email },
-  config.jwtSecret,
-  { expiresIn: config.jwtExpiresIn }
-);
-
-const publicUser = (user) => ({
-  id: user.id,
-  email: user.email,
-  name: user.name,
-  country: user.country,
-  age: user.age,
-  phone: user.phone,
-  isVerified: user.is_verified,
-});
 
 const emailConfigured = () => Boolean(config.emailUser && config.emailPass);
 
@@ -243,6 +226,47 @@ router.post('/verify-otp', async (req, res, next) => {
   }
 });
 
+// Log in as a verified administrator.
+router.post('/admin-login', async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const { password } = req.body || {};
+
+    if (!email || !password) {
+      return validationError(res, 'Email and password are required');
+    }
+
+    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const user = result.rows[0];
+    if (!user || user.role !== 'admin' || !user.password_hash || !(await comparePassword(password, user.password_hash))) {
+      return res.status(401).json({
+        error: {
+          message: 'Invalid administrator credentials',
+          code: 'INVALID_ADMIN_CREDENTIALS',
+          status: 401,
+        },
+      });
+    }
+    if (!user.is_verified) {
+      return res.status(403).json({
+        error: {
+          message: 'Administrator email must be verified before signing in',
+          code: 'EMAIL_NOT_VERIFIED',
+          status: 403,
+        },
+      });
+    }
+
+    return res.json({
+      message: 'Administrator login successful',
+      token: getToken(user),
+      user: publicUser(user),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // Log in with a verified email and password.
 router.post('/login', async (req, res, next) => {
   try {
@@ -310,7 +334,7 @@ router.get('/medical-profile', auth, async (req, res, next) => {
 });
 
 // Save or update the authenticated user's medical profile.
-router.post('/medical-profile', auth, async (req, res, next) => {
+router.put('/medical-profile', auth, async (req, res, next) => {
   try {
     const body = req.body || {};
     const values = [
@@ -324,12 +348,22 @@ router.post('/medical-profile', auth, async (req, res, next) => {
       body.bp_status ?? body.bpStatus ?? null,
       body.workout_routine ?? body.workoutRoutine ?? null,
       body.yoga_practice ?? body.yogaPractice ?? null,
+      body.allergens ?? null,
+      body.cuisine_preference ?? null,
+      body.biological_sex ?? null,
+      body.activity_level ?? null,
+      body.primary_goal ?? null,
+      body.diet_type ?? null,
+      body.intolerances ?? null,
+      body.medical_conditions ?? null,
+      body.nutritional_deficiencies ?? null,
     ];
     const result = await pool.query(
       `INSERT INTO medical_profiles
        (user_id, height_cm, weight_kg, occupation, lifestyle, diseases,
-        has_diabetes, bp_status, workout_routine, yoga_practice, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP)
+        has_diabetes, bp_status, workout_routine, yoga_practice, allergens, cuisine_preference,
+        biological_sex, activity_level, primary_goal, diet_type, intolerances, medical_conditions, nutritional_deficiencies, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, CURRENT_TIMESTAMP)
        ON CONFLICT (user_id) DO UPDATE SET
         height_cm = EXCLUDED.height_cm,
         weight_kg = EXCLUDED.weight_kg,
@@ -340,6 +374,15 @@ router.post('/medical-profile', auth, async (req, res, next) => {
         bp_status = EXCLUDED.bp_status,
         workout_routine = EXCLUDED.workout_routine,
         yoga_practice = EXCLUDED.yoga_practice,
+        allergens = EXCLUDED.allergens,
+        cuisine_preference = EXCLUDED.cuisine_preference,
+        biological_sex = EXCLUDED.biological_sex,
+        activity_level = EXCLUDED.activity_level,
+        primary_goal = EXCLUDED.primary_goal,
+        diet_type = EXCLUDED.diet_type,
+        intolerances = EXCLUDED.intolerances,
+        medical_conditions = EXCLUDED.medical_conditions,
+        nutritional_deficiencies = EXCLUDED.nutritional_deficiencies,
         updated_at = CURRENT_TIMESTAMP
        RETURNING *`,
       values
@@ -389,6 +432,72 @@ router.post('/resend-otp', async (req, res, next) => {
     };
     if (!sentByEmail) response.otp = otp;
     return res.json(response);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Forgot Password: Send OTP to user's email.
+router.post('/forgot-password', async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+      return validationError(res, 'Email is required');
+    }
+
+    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    if (!result.rows[0]) {
+      // For security, don't reveal if user exists, just pretend we sent it
+      return res.json({ message: 'If an account exists, a password reset OTP has been sent.' });
+    }
+
+    const { otp, sentByEmail } = await createAndSendOtp(email);
+    const response = { message: 'Password reset OTP sent to your email.' };
+    if (!sentByEmail) response.otp = otp; // For dev mode
+    return res.json(response);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Reset Password: Verify OTP and update password.
+router.post('/reset-password', async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    const otp = String(req.body?.otp ?? '').trim();
+    const { newPassword } = req.body || {};
+
+    if (!email || !otp || !newPassword) {
+      return validationError(res, 'Email, OTP, and new password are required');
+    }
+    if (newPassword.length < 6) {
+      return validationError(res, 'Password must be at least 6 characters');
+    }
+
+    // Verify OTP
+    const otpResult = await pool.query(
+      `SELECT * FROM otps
+       WHERE email = $1 AND otp_code = $2 AND expires_at > CURRENT_TIMESTAMP
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [email, otp]
+    );
+    if (!otpResult.rows[0]) {
+      return res.status(400).json({
+        error: {
+          message: 'Invalid or expired OTP',
+          code: 'INVALID_OTP',
+          status: 400,
+        },
+      });
+    }
+
+    // Hash and Update
+    const passwordHash = await hashPassword(newPassword);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [passwordHash, email]);
+    await pool.query('DELETE FROM otps WHERE email = $1', [email]);
+
+    return res.json({ message: 'Password reset successfully' });
   } catch (error) {
     return next(error);
   }

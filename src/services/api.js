@@ -2,7 +2,8 @@
  * API client wrapper for backend integration.
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+// In development, use Vite's same-origin proxy to avoid localhost/IPv6 issues.
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 function getAuthToken() {
     return localStorage.getItem('nutri_token');

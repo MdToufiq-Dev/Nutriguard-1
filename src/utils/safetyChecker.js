@@ -101,7 +101,7 @@ export function checkProductSafety(product, userConstraints = {}) {
  */
 function getSafetyRecommendation(severity, issues) {
     if (severity === 'safe') {
-        return 'This product matches your dietary preferences.';
+        return ''; // Return empty string to remove message
     }
     if (severity === 'blocked') {
         return 'This product contains allergens on your list. Not recommended.';
@@ -150,10 +150,14 @@ export function getMacroSummary(product) {
     const ratio = calculateMacroRatio(product);
     const tags = [];
 
-    if (ratio.proteinPercent >= 30) tags.push('high-protein');
-    if (ratio.carbPercent <= 10) tags.push('low-carb');
-    if (product.kcal <= 100) tags.push('low-calorie');
-    if (product.fat >= 10) tags.push('high-fat');
+    // Only add tags if macros are actually present/non-zero or specific conditions met
+    const hasNutritionalData = (product.kcal > 0 || product.protein > 0 || product.carbs > 0 || product.fat > 0);
+    if (hasNutritionalData) {
+        if (ratio.proteinPercent >= 30) tags.push('high-protein');
+        if (ratio.carbPercent <= 10 && product.carbs < 20) tags.push('low-carb');
+        if (product.kcal <= 100) tags.push('low-calorie');
+        if (product.fat >= 10) tags.push('high-fat');
+    }
 
     return {
         tags,

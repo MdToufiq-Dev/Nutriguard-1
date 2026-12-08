@@ -11,6 +11,8 @@ export function AuthProvider({ children }) {
         const handleUnauthorized = () => {
             setUser(null);
             setToken(null);
+            localStorage.removeItem('nutri_token');
+            localStorage.removeItem('nutri_user');
         };
         window.addEventListener('nutri:unauthorized', handleUnauthorized);
 
@@ -19,8 +21,16 @@ export function AuthProvider({ children }) {
 
         if (savedToken && savedUser) {
             try {
-                setToken(savedToken);
-                setUser(JSON.parse(savedUser));
+                // Check if the JWT is expired before restoring session
+                const payload = JSON.parse(atob(savedToken.split('.')[1]));
+                const isExpired = payload.exp && Date.now() / 1000 > payload.exp;
+                if (isExpired) {
+                    localStorage.removeItem('nutri_token');
+                    localStorage.removeItem('nutri_user');
+                } else {
+                    setToken(savedToken);
+                    setUser(JSON.parse(savedUser));
+                }
             } catch {
                 localStorage.removeItem('nutri_token');
                 localStorage.removeItem('nutri_user');

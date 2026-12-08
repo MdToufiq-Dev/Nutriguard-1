@@ -12,12 +12,14 @@ import { rateLimiter } from './middleware/rateLimit.js';
 // Routes
 import calendarRoutes from './routes/calendar.js';
 import plansRoutes from './routes/plans.js';
+import plannerRoutes from './routes/planner.js';
 import scanRoutes from './routes/scan.js';
 import restaurantsRoutes from './routes/restaurants.js';
 import usersRoutes from './routes/users.js';
 import mapsRoutes from './routes/maps.js';
 import chatRoutes from './routes/chat.js';
 import authRoutes from './routes/auth.js';
+import adminRoutes from './routes/admin.js';
 
 const app = express();
 
@@ -39,6 +41,7 @@ app.use(rateLimiter);
 
 // Public authentication routes (registration, OTP verification, and login)
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Protected API routes with auth. Keep this middleware after the public auth
 // mount so all other /api paths are rejected before route matching.
@@ -47,6 +50,7 @@ app.use('/api', auth);
 // API endpoints
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/plans', plansRoutes);
+app.use('/api/planner', plannerRoutes);
 app.use('/api/scan', scanRoutes);
 app.use('/api/restaurants', restaurantsRoutes);
 app.use('/api/users', usersRoutes);

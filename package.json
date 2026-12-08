@@ -4,8 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "node --watch server/src/index.js",
+    "dev:client": "vite --host 127.0.0.1 --port 5174",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
@@ -37,6 +38,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
+    "concurrently": "^9.1.0",
     "eslint": "^8.54.0",
     "jsdom": "^30.1.1",
     "oxlint": "^1.81.0",

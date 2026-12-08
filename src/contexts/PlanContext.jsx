@@ -16,6 +16,10 @@ export function PlanProvider({ children }) {
             const activePlan = await planService.getActivePlan();
             setPlan(activePlan);
         } catch (error) {
+            // A new account has no plan yet; this is an expected empty state.
+            if (error.status !== 404) {
+                console.error('Unable to load active plan:', error);
+            }
             setPlan(null);
         } finally {
             setLoading(false);

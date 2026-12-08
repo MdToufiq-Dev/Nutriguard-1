@@ -87,6 +87,7 @@ async function fetchFromOpenFoodFacts(barcode) {
   const timeout = setTimeout(() => controller.abort(), 4000);
 
   try {
+    logger.info({ barcode, url }, 'Fetching from Open Food Facts');
     const response = await fetch(url, {
       headers: {
         'User-Agent': config.offUserAgent,
@@ -104,24 +105,43 @@ async function fetchFromOpenFoodFacts(barcode) {
     }
 
     const p = data.product;
+    logger.info({ barcode, product: p, brands_tags: p.brands_tags }, 'Open Food Facts product raw data');
     const nutriments = p.nutriments || {};
+    logger.info({ barcode, nutriments }, 'Open Food Facts nutriments');
 
-    const allergensRaw = (p.allergens_tags || []).map(tag =>
-      tag.replace(/^[a-z]{2}:/, '').toLowerCase()
-    );
+    const brandName = p.brands || (Array.isArray(p.brands_tags) ? p.brands_tags.join(', ') : '') || '';
+
+    // Improved nutrient extraction with better fallback
+    const getNutrient = (keys) => {
+        for (const key of keys) {
+            if (nutriments[key] !== undefined && nutriments[key] !== null) {
+                console.log(`Found nutrient key ${key}: ${nutriments[key]}`);
+                return nutriments[key];
+            }
+        }
+        console.log(`No nutrient found for keys: ${keys.join(', ')}`);
+        return 0;
+    };
+
+    const allergensRaw = (p.allergens_tags || []).map(a => a.replace(/^[a-z]{2}:/, ''));
+
+    const tags = [
+      ...(p.labels_tags || []).map(l => l.replace(/^[a-z]{2}:/, '')),
+      ...(p.categories_tags || []).map(c => c.replace(/^[a-z]{2}:/, ''))
+    ].filter((v, i, a) => a.indexOf(v) === i); // Unique tags
 
     return {
       barcode,
-      name: p.product_name || 'Unknown Product',
-      brand: p.brands || '',
+      name: p.product_name || p.product_name_en || 'Unknown Product',
+      brand: brandName,
       imageUrl: p.image_url || '',
       ingredients: p.ingredients_text || '',
-      kcal: Math.round(nutriments['energy-kcal_100g'] || nutriments['energy-kcal'] || 0),
-      protein: Math.round(nutriments.proteins_100g || nutriments.proteins || 0),
-      carbs: Math.round(nutriments.carbohydrates_100g || nutriments.carbohydrates || 0),
-      fat: Math.round(nutriments.fat_100g || nutriments.fat || 0),
+      kcal: Math.round(getNutrient(['energy-kcal_100g', 'energy-kcal', 'energy-kcal_serving'])),
+      protein: Math.round(getNutrient(['proteins_100g', 'proteins', 'proteins_serving'])),
+      carbs: Math.round(getNutrient(['carbohydrates_100g', 'carbohydrates', 'carbohydrates_serving'])),
+      fat: Math.round(getNutrient(['fat_100g', 'fat', 'fat_serving'])),
       allergens: allergensRaw,
-      tags: (p.labels_tags || []).map(l => l.replace(/^[a-z]{2}:/, '').toLowerCase()),
+      tags: tags,
     };
   } catch (err) {
     logger.warn({ barcode, error: err.message }, 'Failed to fetch product from Open Food Facts');
@@ -135,6 +155,7 @@ async function fetchFromOpenFoodFacts(barcode) {
  * Get product details by barcode, checking DB first, then provider / seed, and caching result
  */
 export async function getProduct(barcode) {
+  logger.info({ provider: config.productsProvider, barcode }, 'getProduct lookup');
   // 1. Check local DB cache
   const cached = await ProductModel.getByBarcode(barcode);
   if (cached) {

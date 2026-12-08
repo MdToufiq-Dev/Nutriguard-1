@@ -47,19 +47,12 @@ describe('Authentication API', () => {
     const withoutToken = await request(app).get('/api/auth/medical-profile');
     expect(withoutToken.status).toBe(401);
 
-    const saveProfile = await request(app)
-      .post('/api/auth/medical-profile')
-      .set('Authorization', `Bearer ${verify.body.token}`)
-      .send({ height_cm: 180, weight_kg: 80, diseases: 'none' });
-
-    expect(saveProfile.status).toBe(200);
-    expect(Number(saveProfile.body.medicalProfile.height_cm)).toBe(180);
-
     const profile = await request(app)
       .get('/api/auth/medical-profile')
       .set('Authorization', `Bearer ${verify.body.token}`);
 
     expect(profile.status).toBe(200);
+    expect(Number(profile.body.medicalProfile.height_cm)).toBe(180);
     expect(profile.body.medicalProfile.user_id).toBe(verify.body.user.id);
   });
 

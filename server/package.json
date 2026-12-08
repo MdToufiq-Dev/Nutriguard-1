@@ -5,15 +5,15 @@
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "dev": "node --watch src/index.js",
+    "dev": "tsx watch src/index.js",
     "start": "node src/index.js",
     "db:dev": "node scripts/db-dev.js",
     "db:migrate": "node-pg-migrate --dir src/db/migrations up",
     "db:seed": "node src/db/seeds/index.js",
     "db:check": "node scripts/db-check.js",
-    "migrate": "node-pg-migrate --dir server/src/db/migrations",
-    "migrate:up": "node-pg-migrate --dir server/src/db/migrations up",
-    "migrate:down": "node-pg-migrate --dir server/src/db/migrations down",
+    "migrate": "node-pg-migrate --dir src/db/migrations",
+    "migrate:up": "node-pg-migrate --dir src/db/migrations up",
+    "migrate:down": "node-pg-migrate --dir src/db/migrations down",
     "seed": "node src/db/seeds/index.js",
     "lint": "eslint src/",
     "format": "prettier --write src/",
@@ -50,6 +50,10 @@
     "eslint": "^8.54.0",
     "prettier": "^3.1.0",
     "supertest": "^6.3.3",
+    "tsx": "^4.23.15",
     "vitest": "^1.0.4"
+  },
+  "allowScripts": {
+    "bcrypt@5.1.1": true
   }
 }

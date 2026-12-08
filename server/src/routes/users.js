@@ -1,8 +1,37 @@
 import express from 'express';
 import config from '../config/env.js';
+import pool from '../db/pool.js';
 import { UserConstraintsModel } from '../db/models/userConstraints.js';
 
 const router = express.Router();
+
+// Get current user info
+router.get('/me', async (req, res, next) => {
+  try {
+    const result = await pool.query('SELECT id, email, name, country, age, phone, is_verified, role FROM users WHERE id = $1', [req.user.id]);
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: { message: 'User not found' } });
+    }
+    return res.json(result.rows[0]);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Update current user info
+router.put('/me', async (req, res, next) => {
+  try {
+    const { name, country, age, phone } = req.body || {};
+    const result = await pool.query(
+      `UPDATE users SET name = COALESCE($1, name), country = COALESCE($2, country), age = COALESCE($3, age), phone = COALESCE($4, phone)
+       WHERE id = $5 RETURNING id, email, name, country, age, phone, is_verified, role`,
+      [name, country, age ? Number(age) : null, phone, req.user.id]
+    );
+    return res.json(result.rows[0]);
+  } catch (error) {
+    return next(error);
+  }
+});
 
 const canAccessUser = (req, userId) => (
   config.authMode === 'dev' || userId === req.user.id

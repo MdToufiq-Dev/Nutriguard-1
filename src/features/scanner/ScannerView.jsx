@@ -74,15 +74,15 @@ export default function ScannerView() {
         let found = false;
         await triggerLoader(async () => {
             try {
-                const product = await scannerService.lookupProduct(barcode.trim());
+                const response = await scannerService.lookupProduct(barcode.trim());
+                const product = response?.product;
+                const safety = response?.safety;
 
                 if (!product) {
                     showToast('Product not found for barcode: ' + barcode, 'warning');
                     return;
                 }
 
-                const currentConstraints = userConstraintsRef.current || userConstraints || {};
-                const safety = checkProductSafety(product, currentConstraints);
                 setScannedProduct(product);
                 setSafetyCheck(safety);
                 setMode('result');
@@ -102,7 +102,7 @@ export default function ScannerView() {
     useEffect(() => {
         let active = true;
 
-        const stopCamera = () => {
+        const stopCamera = async () => {
             if (controlsRef.current) {
                 try {
                     controlsRef.current.stop();
@@ -137,17 +137,28 @@ export default function ScannerView() {
                 const codeReader = new BrowserMultiFormatReader();
                 codeReaderRef.current = codeReader;
 
-                // Attempt to decode from video device
                 const controls = await codeReader.decodeFromVideoDevice(
                     undefined, // Picks default/back camera
                     videoRef.current,
                     (result, err) => {
                         if (!active) return;
-                        if (result && isScanningRef.current) {
+                        if (err) {
+                            // Suppress ReaderException, as they are expected during scanning
+                            // console.debug('Scanner err:', err);
+                            return;
+                        }
+
+                        // Only care when we actually have a result
+                        if (result) {
                             const barcode = result.getText();
-                            isScanningRef.current = false;
-                            setIsScanning(false);
-                            handleBarcodeScanned(barcode);
+
+                            // Validate barcode: numeric, 8-14 digits (standard for EAN/UPC)
+                            if (/^\d{8,14}$/.test(barcode) && isScanningRef.current) {
+                                isScanningRef.current = false;
+                                setIsScanning(false);
+                                stopCamera(); // Stop camera and reader
+                                handleBarcodeScanned(barcode);
+                            }
                         }
                     }
                 );
@@ -352,6 +363,9 @@ export default function ScannerView() {
             {mode === 'result' && scannedProduct && safetyCheck && (
                 <div className="scanner-result">
                     <div className={`result-header ${safetyCheck.severity}`}>
+                        {scannedProduct.imageUrl && (
+                            <img src={scannedProduct.imageUrl} alt={scannedProduct.name} style={{ maxWidth: '100px', maxHeight: '100px', marginBottom: '10px' }} />
+                        )}
                         <h3>{scannedProduct.name}</h3>
                         <p className="brand">{scannedProduct.brand}</p>
                         <div className={`safety-indicator ${safetyCheck.severity}`}>
@@ -362,21 +376,27 @@ export default function ScannerView() {
                     </div>
 
                     <div className="result-nutrition">
+                        {scannedProduct.ingredients && (
+                          <div className="nutr-card" style={{gridColumn: 'span 2'}}>
+                            <span className="nutr-label">Ingredients</span>
+                            <span className="nutr-value" style={{fontSize: '0.8em', whiteSpace: 'normal'}}>{scannedProduct.ingredients}</span>
+                          </div>
+                        )}
                         <div className="nutr-card">
                             <span className="nutr-label">Calories</span>
-                            <span className="nutr-value">{scannedProduct.kcal}</span>
+                            <span className="nutr-value">{scannedProduct.kcal} kcal</span>
                         </div>
                         <div className="nutr-card">
                             <span className="nutr-label">Protein</span>
-                            <span className="nutr-value">{scannedProduct.protein}g</span>
+                            <span className="nutr-value">{scannedProduct.protein} g</span>
                         </div>
                         <div className="nutr-card">
                             <span className="nutr-label">Carbs</span>
-                            <span className="nutr-value">{scannedProduct.carbs}g</span>
+                            <span className="nutr-value">{scannedProduct.carbs} g</span>
                         </div>
                         <div className="nutr-card">
                             <span className="nutr-label">Fat</span>
-                            <span className="nutr-value">{scannedProduct.fat}g</span>
+                            <span className="nutr-value">{scannedProduct.fat} g</span>
                         </div>
                     </div>
 
@@ -400,7 +420,9 @@ export default function ScannerView() {
                         </div>
                     )}
 
-                    <p className="result-recommendation">{safetyCheck.recommendation}</p>
+                    {safetyCheck.recommendation && (
+                        <p className="result-recommendation">{safetyCheck.recommendation}</p>
+                    )}
 
                     <div className="result-actions">
                         <button
